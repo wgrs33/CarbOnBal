@@ -22,7 +22,7 @@
 // You should have received a copy of the GNU General Public License
 // along with CarbOnBal.  If not, see <http://www.gnu.org/licenses/>.
 
-#include <LiquidCrystal.h>
+#include <LiquidCrystal_I2C.h>
 
 #include "lcdWrapper.h"
 
@@ -30,8 +30,8 @@
 #include "utils.h"
 #include "globals.h"
 
-//  Order of parameters: RS, E, D4, D5, D6, D7
-LiquidCrystal lcd(13,12,10,9,8,7);
+// I2C address 0x27 is standard for PCF8574; use 0x3F for PCF8574A chips
+LiquidCrystal_I2C lcd(0x27, 16, 2);
 
 void lcd_setCursor(int a, int i){
 	lcd.setCursor(a, i);
@@ -96,7 +96,8 @@ void lcd_printChar(char chr){
 }
 
 void lcd_begin(int cols, int rows){
-	lcd.begin(cols, rows);
+	lcd.init();
+	lcd.backlight();
 }
 
 void lcd_createChar(byte byt, byte array[]){
@@ -145,7 +146,7 @@ void drawSnowFlake() {
 			0b00000
 	};
 	lcd_createChar(7, frozen); //tells LCD to store our snow flake in slot 7
-	lcd_setCursor(19, 0); // place the cursor on the LCD
+	lcd_setCursor(DISPLAY_COLS - 1, 0); // place the cursor on the LCD
 	lcd_write(byte(0x07)); //display the stored snow flake
 }
 
