@@ -37,9 +37,9 @@ settings_t settings;
 uint8_t settingsOffset = 2;
 
 // The software uses a lot of global variables. This may not be elegant but its one way of writing non-blocking code
-int inputPin[NUM_SENSORS] = { A0, A1, A2, A3 }; //used as a means to access the sensor pins using a counter
+int inputPin[NUM_SENSORS] = { A0, A1 }; //used as a means to access the sensor pins using a counter
 int timeBase = 0; //allows us to calculate how long it took to measure and update the display (only used for testing)
-long sums[NUM_SENSORS] = { 0, 0, 0, 0 }; //tracks totals for calculating a numerical average
+long sums[NUM_SENSORS] = { 0, 0 }; //tracks totals for calculating a numerical average
 
 bool freezeDisplay = false; //used to tell when a user wants to freeze the display
 unsigned int rpm;                                       //stores the current RPM
@@ -69,13 +69,9 @@ void setup() {
 	settings = loadSettings(settings); //load saved settings into memory from FLASH
 	Serial.begin(BAUD_RATE);
 
-	setInputActiveLow(SELECT);          //set the pins connected to the switches
-	setInputActiveLow(LEFT);             //switches are wired directly and could
-	setInputActiveLow(RIGHT);                //short out the pins if setup wrong
-	setInputActiveLow(CANCEL);
-
-	analogWrite(brightnessPin, settings.brightness);  //brightness is PWM driven
-	analogWrite(contrastPin, settings.contrast); //contrast is PWM with smoothing (R/C network) to prevent flicker
+	pinMode(ENCODER_A,   INPUT_PULLUP);
+	pinMode(ENCODER_B,   INPUT_PULLUP);
+	pinMode(ENCODER_BTN, INPUT_PULLUP);
 
 	ambientPressure = detectAmbient(); //set ambient pressure (important because it varies with weather and altitude)
 
@@ -296,17 +292,17 @@ void lcdBarsCenterSmooth(unsigned int value[]) {
 			lcd_createChar(sensor + 2, bar[sensor]);
 
 			if (numberOfLitSegments > 0) {
-				lcd_setCursor(10 + numberOfLitBars, sensor); //place it on the right
+				lcd_setCursor(8 + numberOfLitBars, sensor); //place it on the right of center
 			} else {
-				lcd_setCursor(9 + numberOfLitBars, sensor); //or in the center
+				lcd_setCursor(7 + numberOfLitBars, sensor); //or in the center
 			}
-			if (numberOfLitBars < 10)
+			if (numberOfLitBars < DISPLAY_COLS / 2)
 				lcd_write(byte(sensor + 2));
 
 			//hysteresis gives the display more stability and prevents the labels from flipping from side to side constantly.
 			if (!settings.silent) {
 				if (numberOfLitBars < -hysteresis)
-					labelPosition = 15;
+					labelPosition = 11;
 				if (numberOfLitBars > hysteresis)
 					labelPosition = 0;
 				printLcdSpace(labelPosition, sensor, 5);
@@ -315,10 +311,9 @@ void lcdBarsCenterSmooth(unsigned int value[]) {
 		} else {
 			float result = convertToPreferredUnits(value[sensor],
 					ambientPressure);
-			printLcdSpace(0, sensor, 5);
+			printLcdSpace(0, sensor, 6);
 			lcd_printFormatted(result); //print the absolute value of the reference carb
-			printLcdInteger(timeBase, 10, sensor, 4); //show how long it took to measure four sensors
-			printLcdSpace(15, sensor, 5);
+			printLcdSpace(8, sensor, 8);
 			lcd_printFormatted(differenceToPreferredUnits(range * 2)); //show the zoom range
 		}
 	}
@@ -348,9 +343,9 @@ void lcdBarsSmooth(unsigned int value[]) {
 		lcd_write(byte(sensor + 2));
 
 		if (!settings.silent) {
-			if (numberOfLitBars < 10 - hysteresis)
-				labelPosition = 14;
-			if (numberOfLitBars > 10 + hysteresis)
+			if (numberOfLitBars < 8 - hysteresis)
+				labelPosition = 11;
+			if (numberOfLitBars > 8 + hysteresis)
 				labelPosition = 0;
 			printLcdSpace(labelPosition, sensor, 5);
 			float result = convertToPreferredUnits(value[sensor],
@@ -363,18 +358,13 @@ void lcdBarsSmooth(unsigned int value[]) {
 void lcdDiagnosticDisplay(unsigned int value[]) {
 	for (int sensor = 0; sensor < settings.cylinders; sensor++) {
 		float result = convertToPreferredUnits(value[sensor], ambientPressure);
-		printLcdSpace(0, sensor, 5);
-		lcd_printFormatted(result);		//raw value
+		printLcdSpace(0, sensor, 6);
+		lcd_printFormatted(result);
 
-		printLcdSpace(8, sensor, 5);
+		printLcdSpace(8, sensor, 8);
 		int delta = value[sensor] - value[settings.master - 1];
-		lcd_printFormatted(differenceToPreferredUnits(delta));  //delta value
+		lcd_printFormatted(differenceToPreferredUnits(delta));
 	}
-	printLcdInteger(timeBase, 15, 0, 5); //time base
-	printLcdInteger(periodUs, 15, 1, 5); //interrupt freq in uS
-	printLcdInteger(interruptDurationUs, 15, 2, 5);
-	printLcdInteger(packetCounter, 15, 3, 5); //serial packetrs sent
-
 }
 
 //compares freshly loaded settings to the freshly saved verion, if there is a difference the save must have failed
@@ -521,15 +511,10 @@ void doCalibrate(int sensor) {
 	setInterrupt(false);
 
 	lcd_clear();
-
 	lcd_setCursor(0, 0);
 	lcd_print(txtCalibrationBusy);
-
 	lcd_setCursor(0, 1);
 	lcd_print(txtCalibrationBusy2);
-
-	lcd_setCursor(0, 3);
-	lcd_print(txtPressAnyKey);
 	displayKeyPressPrompt();
 
 	delay(500); //otherwise key still pressed, probably need a better solution
@@ -581,20 +566,20 @@ void doCalibrate(int sensor) {
 	}
 
 	lcd_clear();
-
 	lcd_setCursor(0, 0);
 	lcd_print(txtCalibrationDone);
-
 	lcd_setCursor(0, 1);
-	lcd_print(txtLowestPressure);
-	printLcdInteger(lowestCalibratedValue, 15, 1, 4);
-	lcd_setCursor(0, 2);
-	lcd_print(txtMinAdjust);
-	printLcdInteger(minValue, 16, 2, 3);
-	lcd_setCursor(0, 3);
-	lcd_print(txtMaxAdjust);
-	printLcdInteger(maxValue, 16, 3, 3);
+	lcd_print(F("Lo:"));
+	lcd_printInt(lowestCalibratedValue);
+	lcd_print(F(" Mn:"));
+	lcd_printInt(minValue);
+	waitForAnyKey();
 
+	lcd_clear();
+	lcd_setCursor(0, 0);
+	lcd_print(txtMaxAdjust);
+	lcd_setCursor(0, 1);
+	lcd_printInt(maxValue);
 	waitForAnyKey();
 	displayCalibratedValues(values);
 	setInterrupt(true);
@@ -617,32 +602,34 @@ void doViewCalibration(int sensor) {
 void displayNavArrowsAndOffsets(int valueOffset,
 		bool topLeftArrowPositionAvailable,
 		bool topRightArrowPositionAvailable) {
+	uint8_t bottomRow = DISPLAY_ROWS - 1;
+	uint8_t rightCol  = DISPLAY_COLS - 4;
+
 	if (valueOffset == 0) {
 		(topLeftArrowPositionAvailable) ?
-				lcd_setCursor(0, 0) : lcd_setCursor(0, 3);
+				lcd_setCursor(0, 0) : lcd_setCursor(0, bottomRow);
 		lcd_printChar('[');
 		lcd_printInt(valueOffset);
 	}
 	if (valueOffset > 0) {
 		(topLeftArrowPositionAvailable) ?
-				lcd_setCursor(0, 0) : lcd_setCursor(0, 3);
-		lcd_printChar(char(MENUCARET + 1)); //little arrow to the left
+				lcd_setCursor(0, 0) : lcd_setCursor(0, bottomRow);
+		lcd_printChar(char(MENUCARET + 1));
 		lcd_printInt(valueOffset);
 	}
-	if (valueOffset == numberOfCalibrationValues - 20) {
+	if (valueOffset == numberOfCalibrationValues - DISPLAY_COLS) {
 		(topRightArrowPositionAvailable) ?
-				lcd_setCursor(16, 0) : lcd_setCursor(16, 3);
-		lcd_printInt(valueOffset + 20);
+				lcd_setCursor(rightCol, 0) : lcd_setCursor(rightCol, bottomRow);
+		lcd_printInt(valueOffset + DISPLAY_COLS);
 		lcd_printChar(']');
 	}
-	if (valueOffset < numberOfCalibrationValues - 20) {
+	if (valueOffset < numberOfCalibrationValues - DISPLAY_COLS) {
 		(topRightArrowPositionAvailable) ?
-				lcd_setCursor(16, 0) : lcd_setCursor(16, 3);
-		if ((valueOffset + 20) < 100)
+				lcd_setCursor(rightCol, 0) : lcd_setCursor(rightCol, bottomRow);
+		if ((valueOffset + DISPLAY_COLS) < 100)
 			lcd_printChar(' ');
-
-		lcd_printInt(valueOffset + 20);
-		lcd_printChar(char(MENUCARET)); //little arrow to the right
+		lcd_printInt(valueOffset + DISPLAY_COLS);
+		lcd_printChar(char(MENUCARET));
 	}
 }
 
@@ -652,14 +639,13 @@ void displayNavArrowsAndOffsets(int valueOffset,
 // is off by that much in the opposite direction.
 void displayCalibratedValues(int values[]) {
 	int valueOffset = 0;
-	int numberOfColumns = 20;
+	int numberOfColumns = DISPLAY_COLS;
 	int segmentsPerCharacter = 8;
-	int numberOfCharacters = 4;
-	int numberOfSegments = segmentsPerCharacter * (numberOfCharacters / 2);
-	int valuePerSegment = settings.calibrationMax / numberOfSegments; //128 / 16 = 8
+	int numberOfSegments = segmentsPerCharacter; // one row per sign
+	int valuePerSegment = settings.calibrationMax / numberOfSegments;
 	int pressedButton = 0;
 	bool dataChanged = true;
-	bool topLeftArrowPositionAvailable, topRightArrowPositionAvailable = true;
+	bool topLeftArrowPositionAvailable = true, topRightArrowPositionAvailable = true;
 	makeCalibrationChars();
 
 	while (pressedButton != CANCEL) {
@@ -669,69 +655,49 @@ void displayCalibratedValues(int values[]) {
 				int valueInSegments = values[valueOffset + column]
 						/ valuePerSegment;
 
-				if (valueInSegments <= segmentsPerCharacter
-						&& valueInSegments > 0) {
-					lcd_setCursor(column, 1);
-					lcd_write(byte((byte) 8 - valueInSegments));
-				} else if (valueInSegments > 2 * segmentsPerCharacter) {
+				// positive values → row 0
+				if (valueInSegments > 0 && valueInSegments <= segmentsPerCharacter) {
 					lcd_setCursor(column, 0);
-					lcd_printChar('|');
-					lcd_setCursor(column, 1);
-					lcd_printChar('|');
+					lcd_write(byte((byte) 8 - valueInSegments));
 				} else if (valueInSegments > segmentsPerCharacter) {
 					lcd_setCursor(column, 0);
-					lcd_write(
-							byte(
-									(byte) 8
-											- (valueInSegments
-													% segmentsPerCharacter)));
-				} else if (valueInSegments < (2 * -segmentsPerCharacter)) {
-					lcd_setCursor(column, 2);
 					lcd_printChar('|');
-					lcd_setCursor(column, 3);
-					lcd_printChar('|');
-				} else if (valueInSegments < 0
-						&& (valueInSegments >= -segmentsPerCharacter)) {
-					lcd_setCursor(column, 2);
+				}
+
+				// negative values → row 1
+				if (valueInSegments < 0 && valueInSegments >= -segmentsPerCharacter) {
+					lcd_setCursor(column, 1);
 					lcd_write(byte((byte) (-valueInSegments) - 1));
-				} else if (valueInSegments < 0
-						&& (valueInSegments < -segmentsPerCharacter)) {
-					lcd_setCursor(column, 3);
-					lcd_write(
-							byte(
-									(byte) 8
-											- ((valueInSegments + 1)
-													% segmentsPerCharacter)));
+				} else if (valueInSegments < -segmentsPerCharacter) {
+					lcd_setCursor(column, 1);
+					lcd_printChar('|');
 				}
 
 				if (column == 0)
 					topLeftArrowPositionAvailable = (valueInSegments <= 0);
-				if (column == 19)
+				if (column == DISPLAY_COLS - 1)
 					topRightArrowPositionAvailable = (valueInSegments <= 0);
-
 			}
 
-			//show arrows to indicate scrolling and our location in the calibration array
 			displayNavArrowsAndOffsets(valueOffset,
 					topLeftArrowPositionAvailable,
 					topRightArrowPositionAvailable);
 		}
 
-		//allow the user to scroll through the values from left to right and vice versa
 		pressedButton = buttonPressed();
-		if ((pressedButton == LEFT) && (valueOffset > 20)) {
-			valueOffset -= 20;
+		if ((pressedButton == LEFT) && (valueOffset > DISPLAY_COLS)) {
+			valueOffset -= DISPLAY_COLS;
 			dataChanged = true;
-		} else if ((pressedButton == LEFT) && (valueOffset <= 20)) {
+		} else if ((pressedButton == LEFT) && (valueOffset <= DISPLAY_COLS)) {
 			valueOffset = 0;
 			dataChanged = true;
 		} else if ((pressedButton == RIGHT)
-				&& (valueOffset < numberOfCalibrationValues - 20 - 20)) {
-			valueOffset = (valueOffset + 20);
+				&& (valueOffset < numberOfCalibrationValues - 2 * DISPLAY_COLS)) {
+			valueOffset += DISPLAY_COLS;
 			dataChanged = true;
 		} else if ((pressedButton == RIGHT)
-				&& (valueOffset >= numberOfCalibrationValues - 20 - 20)) {
-			valueOffset = (numberOfCalibrationValues - 20);
+				&& (valueOffset >= numberOfCalibrationValues - 2 * DISPLAY_COLS)) {
+			valueOffset = numberOfCalibrationValues - DISPLAY_COLS;
 			dataChanged = true;
 		} else {
 			dataChanged = false;
@@ -922,10 +888,8 @@ void doRevs() {
 
 void initRpmDisplay() {
 	lcd_clear();
-	lcd_setCursor(6, 0);
+	lcd_setCursor(0, 0);
 	lcd_print(txtRpm);
-	lcd_setCursor(0, 1);
-	lcd_print(txtRpmScale);
 }
 
 void updateRpmDisplay(unsigned int rpm) {
@@ -942,55 +906,42 @@ void updateRpmDisplay(unsigned int rpm) {
 
 	printLcdInteger(rpm, 0, 0, 6);
 
-	lcd_setCursor(0, 2);
+	lcd_setCursor(0, 1);
 	lcd_print(bars);
 	if (numberOfLitBars < DISPLAY_COLS) {
-		lcd_setCursor(numberOfLitBars, 2);
+		lcd_setCursor(numberOfLitBars, 1);
 		lcd_write(byte(6));
 	}
-	lcd_setCursor(0, 3);
-	lcd_print(bars);
-	if (numberOfLitBars < DISPLAY_COLS) {
-		lcd_setCursor(numberOfLitBars, 3);
-		lcd_write(byte(6));
-	}
-
 }
 
 void makeCenterBars(char *bars, int8_t number) {
-	if (number > 10)
-		number = 10;
-	if (number < -10)
-		number = -10;
+	const int8_t half = DISPLAY_COLS / 2;
+	if (number > half)
+		number = half;
+	if (number < -half)
+		number = -half;
 
 	if (number < 0) {
-		for (int8_t i = 0; i < 10 + number; i++) {
+		for (int8_t i = 0; i < half + number; i++)
 			bars[i] = ' ';
-		}
-		for (int8_t i = 10 + number; i < 10; i++) {
+		for (int8_t i = half + number; i < half; i++)
 			bars[i] = 0xff;
-		}
-		for (int8_t i = 10; i < 20; i++) {
+		for (int8_t i = half; i < DISPLAY_COLS; i++)
 			bars[i] = ' ';
-		}
 	}
 
 	if (number == 0) {
-		for (int8_t i = 0; i <= 20; i++) {
+		for (int8_t i = 0; i < DISPLAY_COLS; i++)
 			bars[i] = ' ';
-		}
 	}
 
 	if (number > 0) {
-		for (int8_t i = 0; i <= 10; i++) {
+		for (int8_t i = 0; i < half; i++)
 			bars[i] = ' ';
-		}
-		for (int8_t i = 10; i <= 10 + number; i++) {
+		for (int8_t i = half; i < half + number; i++)
 			bars[i] = 0xff;
-		}
-		for (int8_t i = 10 + number; i < 20; i++) {
+		for (int8_t i = half + number; i < DISPLAY_COLS; i++)
 			bars[i] = ' ';
-		}
 	}
 
 	bars[DISPLAY_COLS] = 0x00;
@@ -1009,12 +960,11 @@ int detectAmbient() {
 }
 
 void doMatrixDemo() {
-	uint8_t colspeed[20];
-	char matrix[4][20];
+	uint8_t colspeed[DISPLAY_COLS];
+	char matrix[DISPLAY_ROWS][DISPLAY_COLS];
 
 	while (!buttonPressed()) {
-		//set the column speeds
-		for (int col = 0; col < 20; col++) {
+		for (int col = 0; col < DISPLAY_COLS; col++) {
 			colspeed[col] = (rand() % 7) + 1;
 		}
 		for (int i = 0; i < 256; i++) {
@@ -1022,18 +972,8 @@ void doMatrixDemo() {
 			if (buttonPressed())
 				return;
 
-			for (int col = 0; col < 20; col++) {
-
+			for (int col = 0; col < DISPLAY_COLS; col++) {
 				if (i % colspeed[col] == 0) {
-
-					lcd_setCursor(col, 3);
-					lcd_printChar(matrix[2][col]);
-					matrix[3][col] = matrix[2][col];
-
-					lcd_setCursor(col, 2);
-					lcd_printChar(matrix[1][col]);
-					matrix[2][col] = matrix[1][col];
-
 					lcd_setCursor(col, 1);
 					lcd_printChar(matrix[0][col]);
 					matrix[1][col] = matrix[0][col];
@@ -1114,25 +1054,13 @@ void doRelativeDemo() {
 
 void doDeviceInfo() {
 	setInterrupt(false);
-	unsigned long speed = measureLCDSpeed();
+	lcd_clear();
 	lcd_setCursor(0, 0);
 	lcd_print(txtVersion);
 	lcd_print(F(SOFTWARE_VERSION));
-
 	lcd_setCursor(0, 1);
-	lcd_print(F("Sett: "));
-	lcd_printInt((int) sizeof(settings));
-	lcd_setCursor(9, 1);
-	lcd_print(F("(B) >"));
-	lcd_printInt(settingsOffset);
-
-	lcd_setCursor(0, 2);
 	lcd_print(txtFreeRam);
 	lcd_printInt(freeMemory());
-
-	lcd_setCursor(0, 3);
-	lcd_print(txtLcdSpeed);
-	lcd_printLong(speed);
 	waitForAnyKey();
 	setInterrupt(true);
 }

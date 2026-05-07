@@ -207,33 +207,8 @@ int doSettingChangerDelay(const char *valueName, int minimum, int maximum,
 	while (true) {
 		if ((delayMs > 0) && ((millis() - startTime) >= delayMs))
 			break;
-		int segmentsInCharacter = 5;
-		int TotalNumberOfLitSegments = 100000L / maximum * value / 1000;
-		int numberOfLitBars = TotalNumberOfLitSegments / segmentsInCharacter;
-		int numberOfLitSegments = TotalNumberOfLitSegments
-				% segmentsInCharacter;
-
-		char bars[DISPLAY_COLS + 1];
-		makeBars(bars, numberOfLitBars, 0);
-
-		byte bar[8];
-		makeChar(bar, numberOfLitSegments);
-		lcd_createChar(6, bar);
 
 		printLcdInteger(value, 0, 1, 6);
-
-		lcd_setCursor(0, 2);
-		lcd_print(bars);
-		if (numberOfLitBars < DISPLAY_COLS) {
-			lcd_setCursor(numberOfLitBars, 2);
-			lcd_write(byte(6));
-		}
-		lcd_setCursor(0, 3);
-		lcd_print(bars);
-		if (numberOfLitBars < DISPLAY_COLS) {
-			lcd_setCursor(numberOfLitBars, 3);
-			lcd_write(byte(6));
-		}
 
 		switch (buttonPressed()) {
 		case SELECT:
@@ -289,21 +264,16 @@ int doSettingChooser(const char *valueName, const char *settings[], int count,
 	while (true) {
 
 		if (settingChanged) {
-			lcd_setCursor(0, 1);
-			lcd_print(txtSpace20);
-			lcd_setCursor(0, 3);
-			lcd_print(txtSpace20);
+			printLcdSpace(0, 1, DISPLAY_COLS);
 			if (index > 0) {
-				lcd_setCursor(0, 3);
-				lcd_printChar(char(MENUCARET + 1));   //little arrow to the left
+				lcd_setCursor(0, 1);
+				lcd_printChar(char(MENUCARET + 1));
 			}
-			lcd_setCursor(0, 1);
+			lcd_setCursor(1, 1);
 			lcd_print(settings[index]);
-
 			if (index < count - 1) {
-				lcd_setCursor(19, 3);
-				lcd_printChar(char(MENUCARET));      //little arrow to the right
-
+				lcd_setCursor(DISPLAY_COLS - 1, 1);
+				lcd_printChar(char(MENUCARET));
 			}
 			settingChanged = false;
 		}
@@ -357,7 +327,7 @@ void drawMenu(const char *const pointerTable[], int count, int offset) {
 		B00000,
 		B00000, };
 		lcd_createChar(2, upArrow);
-		lcd_setCursor(19, 0);
+		lcd_setCursor(DISPLAY_COLS - 1, 0);
 		lcd_write(byte(0x02));
 	}
 
@@ -374,7 +344,7 @@ void drawMenu(const char *const pointerTable[], int count, int offset) {
 
 		};
 		lcd_createChar(3, downArrow);
-		lcd_setCursor(19, 3);
+		lcd_setCursor(DISPLAY_COLS - 1, DISPLAY_ROWS - 1);
 		lcd_write(byte(0x03));
 	}
 
@@ -383,8 +353,8 @@ void drawMenu(const char *const pointerTable[], int count, int offset) {
 
 void handleMenu(const char *const pointerTable[], void (*func[])(),
 		int menuSize, uint8_t menuLine) {
-	int cursorLine = menuLine % 4;
-	int offset = menuLine / 4;
+	int cursorLine = menuLine % DISPLAY_ROWS;
+	int offset = menuLine / DISPLAY_ROWS;
 	bool refresh = true;
 
 	drawMenu(pointerTable, menuSize, offset);
@@ -410,7 +380,7 @@ void handleMenu(const char *const pointerTable[], void (*func[])(),
 			if (cursorLine < DISPLAY_ROWS - 1 && cursorLine < menuSize - 1) {
 				cursorLine += 1;
 			} else if ((cursorLine == DISPLAY_ROWS - 1)
-					&& (offset < menuSize - 4)) {
+					&& (offset < menuSize - DISPLAY_ROWS)) {
 				offset += 1;
 			}
 			refresh = true;
@@ -483,8 +453,8 @@ void makeChar(byte *character, int value) {
 
 // generates a single bar graph
 void makeBars(char *bars, uint8_t number, uint8_t skip) {
-	if (number > 20)
-		number = 20;
+	if (number > DISPLAY_COLS)
+		number = DISPLAY_COLS;
 
 	for (uint8_t i = 0; i < skip; i++) {
 		bars[i] = ' ';
@@ -492,8 +462,8 @@ void makeBars(char *bars, uint8_t number, uint8_t skip) {
 	for (uint8_t i = skip; i < number; i++) {
 		bars[i] = 0xff;
 	}
-	for (uint8_t i = number; i < 20; i++) {
+	for (uint8_t i = number; i < DISPLAY_COLS; i++) {
 		bars[i] = ' ';
 	}
-	bars[20] = 0x00;
+	bars[DISPLAY_COLS] = 0x00;
 }

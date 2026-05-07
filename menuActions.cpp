@@ -115,14 +115,14 @@ void actionRpmEmaDamping() {
 }
 
 void actionCylinders() {
-	settings.cylinders = (uint8_t) doBasicSettingChanger(txtCylinderCount, 2, 4,
+	settings.cylinders = (uint8_t) doBasicSettingChanger(txtCylinderCount, 2, 2,
 			settings.cylinders, 1);
 	fixMaster();
 	actionSaveSettings();
 }
 
 void actionMaster() {
-	settings.master = (uint8_t) doBasicSettingChanger(txtMasterCylinder, 1, 4,
+	settings.master = (uint8_t) doBasicSettingChanger(txtMasterCylinder, 1, 2,
 			settings.master, 1);
 	fixMaster();
 	actionSaveSettings();
