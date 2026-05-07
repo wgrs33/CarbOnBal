@@ -38,8 +38,11 @@
 #define ENCODER_B   3  // rotary encoder B phase
 #define ENCODER_BTN 8  // rotary encoder push button
 
-#define P0VSENSOR 150                                             //minimum pressure reported by MAP sensor at 0V in millibar/hPa (=10x KPa value)
-#define P5VSENSOR 1020												//maximum pressure reported by sensor at 5V in millibar
+// MPX425AP, 5.0 V supply.  Transfer function: Vout = VCC*(P*0.004 - 0.04)
+// P(kPa) = ADC/4.096 + 10  |  usable ADC range: ~41 (20 kPa) – ~983 (250 kPa)
+// Pressure accuracy: ±3.45 kPa per datasheet
+#define P0VSENSOR  100   // mbar/hPa extrapolated at 0 V (ADC=0)   = 10 kPa
+#define P5VSENSOR 2600   // mbar/hPa extrapolated at 5 V (ADC=1024) = 260 kPa
 #define NUM_BUTTONS 4
 #define NUM_SENSORS 2
 #define DISPLAY_COLS 16
