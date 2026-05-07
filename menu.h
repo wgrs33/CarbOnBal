@@ -28,8 +28,6 @@
 #define MENU_H_INCLUDED
 #include <Arduino.h>
 
-#define DISPLAY_COLS 20
-#define DISPLAY_ROWS 4
 #define MENUCARET 126
 
 

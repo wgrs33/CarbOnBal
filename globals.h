@@ -29,17 +29,21 @@
 
 #define SOFTWARE_VERSION "2.0.b2"
 
-#define SELECT 2
-#define LEFT 3
-#define RIGHT 4
-#define CANCEL 5
+#define SELECT 1   // virtual return codes from buttonPressed()
+#define LEFT 2
+#define RIGHT 3
+#define CANCEL 4
+
+#define ENCODER_A   2  // rotary encoder A phase
+#define ENCODER_B   3  // rotary encoder B phase
+#define ENCODER_BTN 8  // rotary encoder push button
 
 #define P0VSENSOR 150                                             //minimum pressure reported by MAP sensor at 0V in millibar/hPa (=10x KPa value)
 #define P5VSENSOR 1020												//maximum pressure reported by sensor at 5V in millibar
 #define NUM_BUTTONS 4
-#define NUM_SENSORS 4
-#define DISPLAY_COLS 20
-#define DISPLAY_ROWS 4
+#define NUM_SENSORS 2
+#define DISPLAY_COLS 16
+#define DISPLAY_ROWS 2
 
 #define START_PACKET 0xfe
 #define REQUEST_PACKET 0xfd
@@ -58,8 +62,6 @@
 //#define LANGUAGE "lang_nl_nl.h"
 static const uint8_t numReadings=20;
 static const int maxValue=1024;
-static const uint8_t brightnessPin=6;
-static const uint8_t contrastPin=11;
 static const int numberOfCalibrationValues=256;
 static const int calibrationOffset=256; //eeprom base address for calibration data
 
