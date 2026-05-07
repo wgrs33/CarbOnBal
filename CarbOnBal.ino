@@ -91,16 +91,11 @@ void setup() {
 
 	delay(1000); // wait for serial control request after reset from java
 
-	if (!Serial.available() && settings.splashScreen) { //only do demo if no serial data was sent
-		doMatrixDemo();
-
-		lcd_setCursor(4, 1);
+	if (!Serial.available() && settings.splashScreen) {
+		lcd_setCursor(3, 0);
 		lcd_print(txtWelcome);
 		delay(1000);
-
 		lcd_clear();
-		doAbsoluteDemo();
-		doRelativeDemo();
 	}
 
 }
@@ -959,98 +954,7 @@ int detectAmbient() {
 	return total / numberOfSamples; //divide the result by the number of samples for the resulting average
 }
 
-void doMatrixDemo() {
-	uint8_t colspeed[DISPLAY_COLS];
-	char matrix[DISPLAY_ROWS][DISPLAY_COLS];
 
-	while (!buttonPressed()) {
-		for (int col = 0; col < DISPLAY_COLS; col++) {
-			colspeed[col] = (rand() % 7) + 1;
-		}
-		for (int i = 0; i < 256; i++) {
-			delay(50);
-			if (buttonPressed())
-				return;
-
-			for (int col = 0; col < DISPLAY_COLS; col++) {
-				if (i % colspeed[col] == 0) {
-					lcd_setCursor(col, 1);
-					lcd_printChar(matrix[0][col]);
-					matrix[1][col] = matrix[0][col];
-
-					lcd_setCursor(col, 0);
-					matrix[0][col] = rand() % 256;
-					lcd_printChar(matrix[0][col]);
-				}
-			}
-		}
-	}
-}
-
-int measureLCDSpeed() {
-	unsigned long microseconds = micros();
-	lcd_clear();
-	for (int i = 0; i < 1000; i++) {
-		lcd_setCursor(0, 1);
-		lcd_printChar(' ');
-	}
-	return micros() - microseconds;
-}
-
-void doAbsoluteDemo() {
-	bool silent = settings.silent;
-	settings.silent = true;
-	unsigned int values[4];
-
-	for (int i = 0; i <= 1024; i += 30) {
-		for (int j = 0; j < NUM_SENSORS; j++) {
-			values[j] = i;
-		}
-		lcdBarsSmooth(values);
-		if (buttonPressed())
-			return;
-	}
-	for (unsigned int i = 1024; i >= 30; i -= 30) {
-		for (int j = 0; j < NUM_SENSORS; j++) {
-			values[j] = i;
-		}
-		lcdBarsSmooth(values);
-		if (buttonPressed())
-			return;
-	}
-
-	settings.silent = silent;
-}
-void doRelativeDemo() {
-	unsigned int values[4];
-	bool silent = settings.silent;
-	int masterValue = 500;
-	int delta = 100;
-	uint8_t master = settings.master;
-	settings.silent = true;
-	settings.master = 4;
-	for (int i = masterValue + delta; i >= masterValue - delta; i -= 4) {
-		values[0] = i;
-		values[1] = i;
-		values[2] = i;
-		values[3] = masterValue;
-		lcdBarsCenterSmooth(values);
-		if (buttonPressed())
-			return;
-	}
-	settings.master = 1;
-	for (int i = masterValue - delta; i <= masterValue + delta; i += 4) {
-		values[0] = masterValue;
-		values[1] = i;
-		values[2] = i;
-		values[3] = i;
-		lcdBarsCenterSmooth(values);
-		if (buttonPressed())
-			return;
-	}
-	settings.master = master;
-	settings.silent = silent;
-}
 
 void doDeviceInfo() {
 	setInterrupt(false);
