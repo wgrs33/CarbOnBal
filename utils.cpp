@@ -32,13 +32,10 @@ extern settings_t settings;
 
 float millibarFactor = (P5VSENSOR - P0VSENSOR) / 1024.00; //conversion factor to convert the arduino readings to millibars
 
-byte buttonState[NUM_BUTTONS] = { HIGH, HIGH, HIGH, HIGH }; //array for recording the state of buttons
-byte buttonCount[NUM_BUTTONS] = { 0, 0, 0, 0 }; //array for recording the state of buttons
-byte lastButtonState[NUM_BUTTONS] = { HIGH, HIGH, HIGH, HIGH }; //array for recording the previous state of buttons
-unsigned long lastDebounceTime[NUM_BUTTONS]; //array for recording when the button press was first seen
-unsigned long lastEntry = 0;
-
-uint8_t debounceDelay = 200; //allow 200ms for switches to settle before they register
+static bool lastEncoderA = HIGH;
+static uint8_t lastBtnState = HIGH;
+static unsigned long btnPressTime = 0;
+static unsigned long lastEncoderTime = 0;
 
 void setInterrupt(bool enabled) {
 	if (enabled) {
@@ -139,7 +136,7 @@ settings_t fetchFactoryDefaultSettings() {
 	settings.silent = false;
 	settings.advanced = false;
 	settings.splashScreen = true;
-	settings.cylinders = 4;
+	settings.cylinders = 2;
 	settings.master = 1;
 	settings.button1 = 0;
 	settings.button2 = 0;
@@ -157,11 +154,11 @@ settings_t fetchFactoryDefaultSettings() {
 }
 
 void doContrast(int value) {
-	analogWrite(contrastPin, value);
+	// no-op: I2C LCD contrast is set via onboard trimmer
 }
 
 void doBrightness(int value) {
-	analogWrite(brightnessPin, value);
+	// no-op: I2C LCD backlight is always on
 }
 
 void doHeldButtonAction(int button) {
@@ -175,46 +172,30 @@ void doHeldButtonAction(int button) {
 	}
 }
 
-// tests if a button was pressed and applies debounce logic
-// this function assumes all buttons are input_pullup, active LOW, and contiguous pin numbers!
-// this function does not use wait loops or other blocking functions which delay processing
+// Reads encoder rotation (CW=RIGHT, CCW=LEFT) and button (short=SELECT, long=CANCEL).
+// Non-blocking; returns 0 if no input.
 int buttonPressed() {
-	int pressedButton = 0;
-	if (millis() - lastEntry < 50)
-		return 0; //checking more often that every 50ms is nonsense, just return
-	lastEntry = millis();
-
-	for (uint8_t button = SELECT; button <= CANCEL; button++) {
-		uint8_t buttonIndex = button - SELECT;
-		buttonState[buttonIndex] = digitalRead(button);
-
-		if ((millis() - lastDebounceTime[buttonIndex]) < debounceDelay)
-			return 0; //return if this button hasn't settled yet
-		lastDebounceTime[buttonIndex] = millis();
-
-		if (buttonState[buttonIndex] == RELEASED
-				&& lastButtonState[buttonIndex] == PRESSED) {
-			buttonCount[buttonIndex] = 0;
-			pressedButton = button;
-		} else if (buttonState[buttonIndex] == PRESSED
-				&& lastButtonState[buttonIndex] == PRESSED) {
-			buttonCount[buttonIndex]++;
-
-			if (button == LEFT)
-				pressedButton = LEFT;
-			if (button == RIGHT)
-				pressedButton = RIGHT;
-
-			if (buttonCount[buttonIndex] > 10) {
-				buttonCount[buttonIndex] = 0;
-				doHeldButtonAction(button);
-			}
+	bool currentA = digitalRead(ENCODER_A);
+	if (currentA != lastEncoderA) {
+		lastEncoderA = currentA;
+		if (currentA == LOW && (millis() - lastEncoderTime) > 5) {
+			lastEncoderTime = millis();
+			return (digitalRead(ENCODER_B) == HIGH) ? RIGHT : LEFT;
 		}
-
-		lastButtonState[buttonIndex] = buttonState[buttonIndex];
 	}
 
-	return pressedButton; //just don't try to connect a button to pin 0
+	uint8_t btnState = digitalRead(ENCODER_BTN);
+	if (btnState == LOW && lastBtnState == HIGH) {
+		btnPressTime = millis();
+		lastBtnState = LOW;
+	} else if (btnState == HIGH && lastBtnState == LOW) {
+		lastBtnState = HIGH;
+		if ((millis() - btnPressTime) >= 1000) {
+			return CANCEL;
+		}
+		return SELECT;
+	}
+	return 0;
 }
 
 //creates a special character which is stored in the display's memory
@@ -226,7 +207,7 @@ void createWaitKeyPressChar() {
 
 void displayKeyPressPrompt() {
 	createWaitKeyPressChar();
-	lcd_setCursor(19, 0);
+	lcd_setCursor(DISPLAY_COLS - 1, 0);
 	lcd_write(byte((byte) 0));
 }
 void waitForAnyKey() {
